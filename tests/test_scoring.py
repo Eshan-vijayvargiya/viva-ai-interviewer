@@ -53,3 +53,37 @@ def test_report_still_works_when_the_ai_is_down_or_answers_were_typed():
               "metrics": {"wpm": None, "filler_count": 0, "seconds": None, "longest_pause": 0}}]
     r = scoring.report(items, "data_analyst", "fresher", "en", ScriptedLLM(RuntimeError("down")))
     assert r["overall"] == 40 and r["delivery"]["wpm"] is None and r["improve"] and r["summary"]
+
+
+# ---------- written after the live check: the coach misread the delivery numbers ----------
+ITEMS = [{"question": "q1", "result": {**SCORE, "overall": 90}, "metrics": {"wpm": 150, "filler_count": 5, "seconds": 60, "longest_pause": 1}},
+         {"question": "q2", "result": {"scores": {"relevance": 3, "depth": 2, "structure": 2, "clarity": 3}, "overall": 50},
+          "metrics": {"wpm": 190, "filler_count": 9, "seconds": 60, "longest_pause": 5.5}}]
+
+
+def test_the_coach_gets_delivery_judged_in_plain_words_and_talks_to_you():
+    llm = ScriptedLLM({"summary": "s", "strengths": ["a"], "improve": ["b"]})
+    scoring.report(ITEMS, "data_analyst", "fresher", "en", llm)
+    system, user = llm.seen[0]["messages"][0]["content"], llm.seen[0]["messages"][1]["content"]
+    assert "170 words a minute (fast" in user and "7.0 filler words a minute (high" in user and "5.5 s" in user
+    assert '"you"' in system and "don't contradict" in system.lower()
+
+
+def test_the_coach_is_asked_again_when_its_reply_is_unusable():
+    r = scoring.report(ITEMS, "data_analyst", "fresher", "en", ScriptedLLM("oops", {"summary": "Fine.", "strengths": ["x"], "improve": ["y"]}))
+    assert r["summary"] == "Fine." and r["improve"] == ["y"]
+
+
+def test_the_backup_summary_reads_well_when_every_skill_is_equal():
+    items = [{"question": "q", "result": {"scores": {s: 5 for s in scoring.SKILLS}, "overall": 100}, "metrics": {}}]
+    r = scoring.report(items, "data_analyst", "fresher", "en", ScriptedLLM(RuntimeError("x"), RuntimeError("x")))
+    assert "focus next" not in r["summary"] and "100/100" in r["summary"] and r["improve"]
+
+
+def test_the_coach_waits_out_a_short_rate_limit_instead_of_giving_up(monkeypatch):
+    import llm
+    waits = []
+    monkeypatch.setattr(scoring.time, "sleep", waits.append)
+    r = scoring.report(ITEMS, "data_analyst", "fresher", "en",
+                       ScriptedLLM(llm.Busy(12), {"summary": "Good.", "strengths": ["x"], "improve": ["y"]}))
+    assert r["summary"] == "Good." and waits == [12]

@@ -254,6 +254,11 @@ textarea:focus { box-shadow: inset 0 0 0 1.5px var(--gold), 0 0 0 4px rgba(207, 
 .reveal.in { opacity: 1; transform: none; }
 .step.reveal.in { opacity: .55; } .step.reveal.in.active { opacity: 1; }
 
+@media (max-width: 1280px) {            /* laptops: keep the floating cards clear of the headline */
+  .t-card, .orb-wrap { display: none; }
+  .q-card { right: 4%; top: 17%; max-width: 260px; }
+  .s-card { right: 4%; top: 70%; }
+}
 @media (max-width: 920px) {
   .topbar nav { display: none; }
   .float, .orb-wrap { display: none; }

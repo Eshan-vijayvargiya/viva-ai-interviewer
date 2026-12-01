@@ -1,5 +1,8 @@
 """Scores each answer against the question's rubric, and turns all the scores into the final report.
 The model gives the judgement; the code clamps it, caps tiny answers and does all the arithmetic."""
+import time
+
+import llm as _llm
 import speech
 from llm import parse_json
 
@@ -20,7 +23,8 @@ Reply with JSON only: {{"scores": {{"relevance": n, "depth": n, "structure": n, 
 
 REPORTER = """You are an interview coach writing the end-of-interview summary for a {role} candidate ({level}).
 You get each question with its scores (0-5) and feedback, plus delivery statistics.
-Write in {language}, plainly and kindly, without inventing anything not in the data.
+Address the candidate as "you". Write in {language}, plainly and kindly, without inventing anything not in the data.
+The delivery judgements (pace, filler words, pauses) are measured: use them as given and don't contradict them.
 Reply with JSON only: {{"summary": "two or three sentences", "strengths": ["up to 3"], "improve": ["up to 3, each one concrete action"]}}"""
 
 SKILL_TEXT = {"relevance": "answering exactly what was asked", "depth": "technical depth and specifics",
@@ -80,6 +84,16 @@ def _delivery(items):
             "longest_pause": max([m.get("longest_pause") or 0 for m in ms], default=0)}
 
 
+def delivery_text(d):
+    """Delivery in plain words with a judgement, so the coach can't call 7 fillers a minute "minimal"."""
+    if not d["wpm"]:
+        return "Delivery: the answers were typed, so there is no speaking data."
+    per = d["fillers_per_min"] or 0
+    level = "low" if per < 3 else "moderate" if per <= 6 else "high"
+    return (f"Delivery: {d['wpm']} words a minute ({d['pace']}; 120 to 160 is ideal), "
+            f"{per:.1f} filler words a minute ({level}; under 3 is good), longest pause {d['longest_pause']} s.")
+
+
 def report(items, role, level, lang, llm):
     lang = lang if lang in LANG else "en"
     scored = [i for i in items if (i.get("result") or {}).get("scored", True)] or items
@@ -91,22 +105,31 @@ def report(items, role, level, lang, llm):
     best, worst = max(SKILLS, key=skills.get), min(SKILLS, key=skills.get)
 
     lines = [f'Q: {i["question"]}\nScores: {i["result"]["scores"]}\nFeedback: {i["result"].get("feedback", "")}' for i in scored]
-    lines.append(f"Delivery: {delivery}")
+    lines.append(delivery_text(delivery))
     out = {}
-    try:
-        out = parse_json(llm([{"role": "system", "content": REPORTER.format(role=role, level=level, language=LANG[lang])},
-                              {"role": "user", "content": "\n\n".join(lines)}], max_tokens=600)) or {}
-    except Exception:
-        out = {}
+    for _ in range(2):          # one retry when the reply isn't usable or the per-minute limit was hit
+        try:
+            out = parse_json(llm([{"role": "system", "content": REPORTER.format(role=role, level=level, language=LANG[lang])},
+                                  {"role": "user", "content": "\n\n".join(lines)}], max_tokens=900)) or {}
+        except _llm.Busy as e:          # the report comes right after the scoring calls; a short wait is worth it
+            time.sleep(min(e.wait, 20))
+            out = {}
+        except Exception:
+            out = {}
+        if str(out.get("summary") or "").strip():
+            break
+    even = max(skills.values()) == min(skills.values())
     improve = _strings(out.get("improve"), 3)
     if not improve:
-        improve = [f"Practise {SKILL_TEXT[worst]}: answer one question a day out loud and check it against the rubric."]
+        improve = ["Keep practising with the full interview, and add one number or concrete result to every answer."] if even else \
+            [f"Practise {SKILL_TEXT[worst]}: answer one question a day out loud and check it against the rubric."]
         if delivery["pace"] == "fast":
             improve.append("Slow down a little: aim for 120 to 160 words a minute.")
         if (delivery["fillers_per_min"] or 0) > 4:
             improve.append("Replace filler words with a short pause.")
     return {"overall": total, "verdict": verdict, "skills": skills, "delivery": delivery,
-            "summary": str(out.get("summary") or "").strip() or
-            f"You scored {total}/100 across {len(scored)} answers. Your strongest area was {SKILL_TEXT[best]}; "
-            f"focus next on {SKILL_TEXT[worst]}.",
+            "summary": str(out.get("summary") or "").strip() or (
+                f"You scored {total}/100 across {len(scored)} answers, evenly across all four skills." if even else
+                f"You scored {total}/100 across {len(scored)} answers. Your strongest area was {SKILL_TEXT[best]}; "
+                f"focus next on {SKILL_TEXT[worst]}."),
             "strengths": _strings(out.get("strengths"), 3) or [f"Good {SKILL_TEXT[best]}."], "improve": improve}
