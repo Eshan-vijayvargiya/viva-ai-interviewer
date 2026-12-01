@@ -11,6 +11,12 @@ SHORT_ANSWER = 25          # words; anything shorter always gets a follow-up
 
 LANG = {"en": "English", "hi": "Hindi (Devanagari script, simple everyday Hindi; technical terms may stay in English)"}
 
+GREETING_JD = {
+    "en": "Hello, and welcome. I'm Viva, and today I'll interview you for the {role} position you shared. Answer as you "
+          "would in a real interview, and take a moment to think if you need it. Let's begin. ",
+    "hi": "नमस्ते, स्वागत है। मैं विवा हूँ, और आज आपके दिए गए {role} पद के लिए आपका इंटरव्यू लूँगी। वैसे ही जवाब दीजिए "
+          "जैसे असली इंटरव्यू में देते, और ज़रूरत हो तो सोचने के लिए एक पल ले लीजिए। तो शुरू करते हैं। ",
+}
 GREETING = {
     "en": "Hello, and welcome. I'm Viva, and I'll be your interviewer for the {role} role today. Answer as you would "
           "in a real interview, and take a moment to think if you need it. Let's begin. ",
@@ -52,26 +58,27 @@ def clean(text, limit=280):
     return cut[:end + 1] if end > 40 else cut.rsplit(" ", 1)[0] + "…"
 
 
-def _ask(qid, lang, lead=True):
-    q = questions.get(qid)
-    return (LEAD_IN[lang].get(q["type"], "") if lead else "") + questions.text(qid, lang)
+def _ask(qid, lang, lead=True, custom=None):
+    q = questions.get(qid, custom)
+    return (LEAD_IN[lang].get(q["type"], "") if lead else "") + questions.text(qid, lang, custom)
 
 
-def start(role, level, lang, length="full", seed=None):
+def start(role, level, lang, length="full", seed=None, custom=None, title=None):
     lang = lang if lang in LANG else "en"
-    plan = questions.plan(role, length, seed)
-    say = GREETING[lang].format(role=questions.ROLES[role][lang]) + _ask(plan[0], lang, lead=False)
-    return {"kind": "question", "qid": plan[0], "plan": plan, "say": say}
+    plan = questions.plan(role, length, seed, custom)
+    title = clean(title, 80)
+    hello = GREETING_JD[lang].format(role=title) if title else GREETING[lang].format(role=questions.ROLES[role][lang])
+    return {"kind": "question", "qid": plan[0], "plan": plan, "say": hello + _ask(plan[0], lang, lead=False, custom=custom)}
 
 
 def _follow_up(state, last, llm):
     """Returns (follow-up text or None, acknowledgement or None)."""
-    lang = state.get("lang", "en")
-    q = questions.get(last["qid"])
+    lang, custom = state.get("lang", "en"), state.get("custom")
+    q = questions.get(last["qid"], custom)
     short = speech.word_count(last["answer"]) < SHORT_ANSWER
     system = FOLLOW_UP.format(role=questions.ROLES[state["role"]]["en"], level=state.get("level", "fresher"),
                               points="; ".join(q["points"]), language=LANG[lang])
-    user = f'Question: {questions.text(q["id"], lang)}\n\nCandidate\'s answer:\n"""\n{last["answer"]}\n"""'
+    user = f'Question: {questions.text(q["id"], lang, custom)}\n\nCandidate\'s answer:\n"""\n{last["answer"]}\n"""'
     try:
         out = parse_json(llm([{"role": "system", "content": system}, {"role": "user", "content": user}])) or {}
     except Exception:
@@ -86,9 +93,9 @@ def _follow_up(state, last, llm):
 
 def next_turn(state, llm):
     lang = state.get("lang", "en") if state.get("lang") in LANG else "en"
-    plan, turns = state["plan"], state.get("turns") or []
+    plan, turns, custom = state["plan"], state.get("turns") or [], state.get("custom")
     if not turns:
-        return {"kind": "question", "qid": plan[0], "say": _ask(plan[0], lang, lead=False)}
+        return {"kind": "question", "qid": plan[0], "say": _ask(plan[0], lang, lead=False, custom=custom)}
     last = turns[-1]
     ack = None
     already_probed = any(t["qid"] == last["qid"] and t.get("followup") for t in turns)
@@ -99,5 +106,5 @@ def next_turn(state, llm):
     i = plan.index(last["qid"]) if last["qid"] in plan else len(plan) - 1
     ack = ack or ACKS[lang][i % len(ACKS[lang])]
     if i + 1 < len(plan):
-        return {"kind": "question", "qid": plan[i + 1], "say": f"{ack} {_ask(plan[i + 1], lang)}"}
+        return {"kind": "question", "qid": plan[i + 1], "say": f"{ack} {_ask(plan[i + 1], lang, custom=custom)}"}
     return {"kind": "end", "qid": None, "say": f"{ack} {CLOSING[lang]}"}

@@ -189,12 +189,16 @@ _BY_ID = {q["id"]: q for q in QUESTIONS}
 SHAPES = {"full": ["intro", "technical", "technical", "behavioural", "case"], "quick": ["intro", "technical", "behavioural"]}
 
 
-def get(qid):
+def get(qid, custom=None):
+    """A question from the bank, or from a job description's own questions (ids like jd_t1)."""
+    for q in custom or []:
+        if q["id"] == qid:
+            return q
     return _BY_ID[qid]
 
 
-def text(qid, lang):
-    q = get(qid)
+def text(qid, lang, custom=None):
+    q = get(qid, custom)
     return q["hi"] if lang == "hi" else q["en"]
 
 
@@ -204,10 +208,13 @@ def for_role(role):
     return [q for q in QUESTIONS if role in q["roles"]]
 
 
-def plan(role, length="full", seed=None):
-    """Question ids for one interview: an opener, then technical, behavioural and case questions, no repeats."""
+def plan(role, length="full", seed=None, custom=None):
+    """Question ids for one interview: an opener, then technical, behavioural and case questions, no repeats.
+    With a job description, the technical and case questions come from it; the opener and behavioural from the bank."""
     pool, rng, picked = for_role(role), random.Random(seed), []
     for kind in SHAPES.get(length, SHAPES["full"]):
-        options = [q["id"] for q in pool if q["type"] == kind and q["id"] not in picked]
+        source = custom if custom and kind in ("technical", "case") else pool
+        options = [q["id"] for q in source if q["type"] == kind and q["id"] not in picked] or \
+                  [q["id"] for q in pool if q["type"] == kind and q["id"] not in picked]
         picked.append(rng.choice(options))
     return picked

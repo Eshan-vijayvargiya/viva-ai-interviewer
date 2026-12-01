@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 import interview
+import jd
 import llm
 import questions
 import scoring
@@ -23,6 +24,7 @@ log = logging.getLogger("viva")
 API_KEY = os.environ.get("GROQ_API_KEY", "")
 PER_MINUTE = 40                      # an interview needs about three calls per answer
 MAX_AUDIO = 8 * 1024 * 1024          # about eight minutes of compressed speech
+MAX_JD_FILE = 2 * 1024 * 1024
 HITS = defaultdict(deque)
 
 Lang = Literal["en", "hi"]
@@ -46,11 +48,25 @@ app = FastAPI(title="Viva API", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"])
 
 
+class CustomQ(BaseModel):
+    """A question written from the user's job description (see /api/jd)."""
+    id: str = Field(pattern=r"^jd_[tc][1-3]$")
+    type: Literal["technical", "case"]
+    en: str = Field(min_length=5, max_length=300)
+    hi: str = Field(min_length=1, max_length=400)
+    points: list[str] = Field(min_length=2, max_length=6)
+
+
+Custom = list[CustomQ] | None
+
+
 class StartIn(BaseModel):
     role: str = Field(max_length=40)
     level: Level = "fresher"
     lang: Lang = "en"
     length: Literal["quick", "full"] = "full"
+    custom: Custom = Field(None, max_length=5)
+    title: str = Field("", max_length=120)
 
 
 class Turn(BaseModel):
@@ -66,6 +82,7 @@ class TurnIn(BaseModel):
     lang: Lang = "en"
     plan: list[str] = Field(min_length=1, max_length=6)
     turns: list[Turn] = Field(default_factory=list, max_length=14)
+    custom: Custom = Field(None, max_length=5)
 
 
 class ScoreIn(BaseModel):
@@ -74,6 +91,7 @@ class ScoreIn(BaseModel):
     lang: Lang = "en"
     qid: str = Field(max_length=40)
     answer: str = Field("", max_length=4000)
+    custom: Custom = Field(None, max_length=5)
 
 
 class Item(BaseModel):
@@ -87,6 +105,11 @@ class ReportIn(BaseModel):
     level: Level = "fresher"
     lang: Lang = "en"
     items: list[Item] = Field(min_length=1, max_length=6)
+    custom: Custom = Field(None, max_length=5)
+
+
+def _custom(c):
+    return [q.model_dump() for q in c] if c else None
 
 
 def _limit(request: Request):
@@ -107,12 +130,12 @@ def _role(role):
     return questions.ROLES[role]["en"]
 
 
-def _qid(qid, role):
+def _qid(qid, role, custom=None):
     try:
-        q = questions.get(qid)
+        q = questions.get(qid, custom)
     except KeyError:
         raise HTTPException(400, "Unknown question.") from None
-    if role not in q["roles"]:
+    if "roles" in q and role not in q["roles"]:
         raise HTTPException(400, "That question isn't part of this role's interview.")
     return q
 
@@ -122,7 +145,7 @@ def _call(fn, *args):
         return fn(*args)
     except llm.Busy as e:
         raise HTTPException(503, str(e))
-    except HTTPException:
+    except (HTTPException, jd.NotAJD):
         raise
     except Exception:
         log.exception("AI call failed")          # the real cause goes to the server log only
@@ -142,19 +165,22 @@ def roles():
 @app.post("/api/start")
 def start(body: StartIn):
     _role(body.role)
-    out = interview.start(body.role, body.level, body.lang, body.length, seed=random.randrange(10**9))
-    return {**out, "text": questions.text(out["qid"], body.lang)}
+    custom = _custom(body.custom)
+    out = interview.start(body.role, body.level, body.lang, body.length, seed=random.randrange(10**9),
+                          custom=custom, title=body.title)
+    return {**out, "text": questions.text(out["qid"], body.lang, custom)}
 
 
 @app.post("/api/turn")
 def turn(body: TurnIn, request: Request):
     _role(body.role)
+    custom = _custom(body.custom)
     for qid in body.plan + [t.qid for t in body.turns]:
-        _qid(qid, body.role)
+        _qid(qid, body.role, custom)
     _limit(request)
-    out = _call(interview.next_turn, body.model_dump(), model)
+    out = _call(interview.next_turn, {**body.model_dump(), "custom": custom}, model)
     if out["kind"] == "question":
-        out["text"] = questions.text(out["qid"], body.lang)          # the plain question, without "Thanks." in front
+        out["text"] = questions.text(out["qid"], body.lang, custom)  # the plain question, without "Thanks." in front
     return out
 
 
@@ -173,7 +199,7 @@ async def transcribe(request: Request, file: UploadFile = File(...), lang: Lang 
 @app.post("/api/score")
 def score(body: ScoreIn, request: Request):
     role = _role(body.role)
-    q = _qid(body.qid, body.role)
+    q = _qid(body.qid, body.role, _custom(body.custom))
     _limit(request)
     return _call(scoring.score, q, body.answer, role, body.level, body.lang, model)
 
@@ -181,7 +207,8 @@ def score(body: ScoreIn, request: Request):
 @app.post("/api/report")
 def report(body: ReportIn, request: Request):
     role = _role(body.role)
-    items = [{"question": _qid(i.qid, body.role)["en"], "result": i.result, "metrics": i.metrics} for i in body.items]
+    custom = _custom(body.custom)
+    items = [{"question": _qid(i.qid, body.role, custom)["en"], "result": i.result, "metrics": i.metrics} for i in body.items]
     for i in items:
         r = i["result"]
         if not isinstance(r.get("scores"), dict) or not all(s in r["scores"] for s in scoring.SKILLS):
@@ -190,3 +217,22 @@ def report(body: ReportIn, request: Request):
         r["overall"] = scoring.overall(r["scores"])
     _limit(request)
     return _call(scoring.report, items, role, body.level, body.lang, model)
+
+
+@app.post("/api/jd")
+async def read_jd(request: Request, file: UploadFile | None = File(None), text: str = Form("")):
+    """Reads a job description (an upload or pasted text) and returns the role, skills and tailored questions."""
+    try:
+        if file is not None and file.filename:
+            data = await file.read(MAX_JD_FILE + 1)
+            if len(data) > MAX_JD_FILE:
+                raise HTTPException(413, "That file is too big. Upload a job description under 2 MB, or paste the text.")
+            text = jd.extract(data, file.filename)
+        if not text.strip():
+            raise HTTPException(400, "Upload the job description or paste its text.")
+        if len(jd.clean(text)) < jd.MIN_CHARS:
+            raise jd.NotAJD("That's too short to be a job description. Paste the whole thing, with responsibilities and skills.")
+        _limit(request)
+        return _call(jd.analyse, text, model)
+    except jd.NotAJD as e:
+        raise HTTPException(400, str(e)) from None

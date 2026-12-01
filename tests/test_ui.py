@@ -28,6 +28,15 @@ REPORT = {"overall": 75, "verdict": "Strong", "skills": {"relevance": 4, "depth"
           "summary": "A solid interview.", "strengths": ["Clear examples"], "improve": ["Mention NULLs"]}
 
 
+JD_QS = [{"id": f"jd_t{i}", "type": "technical", "en": f"JD technical question {i} about Snowflake SQL?", "hi": "सवाल?",
+          "points": ["a", "b", "c"]} for i in (1, 2, 3)] + \
+        [{"id": "jd_c1", "type": "case", "en": "Delivery times in Pune rose 12%. How would you investigate?", "hi": "सवाल?",
+          "points": ["a", "b", "c"]}]
+JD = {"title": "Senior Data Analyst", "company": "Swiggy", "level": "experienced", "role": "data_analyst",
+      "skills": ["SQL", "Snowflake", "A/B testing"], "summary": "Owns delivery-time analytics for city teams.", "questions": JD_QS}
+JD_TEXT = "Senior Data Analyst at Swiggy. Own delivery dashboards, SQL on Snowflake, A/B tests. " * 3
+
+
 @pytest.fixture(scope="module")
 def site():
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(DOCS))
@@ -52,7 +61,8 @@ class FakeAPI:
     def __init__(self, turns=None, start=None):
         self.turns_left = list(turns if turns is not None else TURNS)
         self.start = start or START
-        self.starts, self.turns, self.scores, self.reports, self.transcribes = [], [], [], [], []
+        self.starts, self.turns, self.scores, self.reports, self.transcribes, self.jds = [], [], [], [], [], []
+        self.jd_reply = JD
 
     def __call__(self, route):
         req, url = route.request, route.request.url
@@ -74,6 +84,9 @@ class FakeAPI:
         if url.endswith("/api/report"):
             self.reports.append(json.loads(req.post_data))
             return route.fulfill(json=REPORT)
+        if url.endswith("/api/jd"):
+            self.jds.append(req.post_data_buffer or b"")
+            return self._reply(route, self.jd_reply)
         if url.endswith("/api/transcribe"):
             self.transcribes.append(len(req.post_data_buffer or b""))
             return route.fulfill(json={"text": "Um, I used SQL and Power BI for the regional managers.",
@@ -232,4 +245,60 @@ def test_status_waits_for_a_sleeping_server_then_turns_online(browser, site):
 
     page = open_page(browser, site, Sleepy())
     page.wait_for_function("document.getElementById('status').textContent.includes('online')", timeout=5000)
+    page.close()
+
+
+# ---------- a job description instead of a standard role ----------
+def test_a_pasted_jd_is_read_and_the_interview_uses_its_questions(browser, site):
+    api = FakeAPI()
+    page = open_page(browser, site, api)
+    page.click('#source button[data-source="jd"]')
+    assert page.is_visible("#jd-panel") and not page.is_visible("#roles")
+    page.fill("#jd-text", JD_TEXT)
+    page.click("#jd-read")
+    page.wait_for_selector("#jd-result:visible")
+    result = page.text_content("#jd-result")
+    assert "Senior Data Analyst" in result and "Swiggy" in result and "Snowflake" in result and "4 questions" in result
+    assert "is-on" in page.get_attribute('#level button[data-level="experienced"]', "class")    # experience picked from the JD
+    assert b"Snowflake" in api.jds[0]
+    page.click('#mode button[data-mode="type"]')
+    page.click("#start")
+    page.wait_for_function("document.querySelector('#question').textContent.includes('Tell me a little')")
+    s = api.starts[0]
+    assert s["role"] == "data_analyst" and s["level"] == "experienced" and s["title"] == "Senior Data Analyst at Swiggy"
+    assert [q["id"] for q in s["custom"]] == ["jd_t1", "jd_t2", "jd_t3", "jd_c1"]
+    type_answer(page, "I studied data science and built a Power BI dashboard for a retailer.")
+    page.wait_for_function("document.querySelector('#question').textContent.includes('Which tool')")
+    assert api.turns[0]["custom"] == s["custom"]
+    page.close()
+
+
+def test_a_jd_file_can_be_uploaded(browser, site):
+    api = FakeAPI()
+    page = open_page(browser, site, api)
+    page.click('#source button[data-source="jd"]')
+    page.set_input_files("#jd-file", files=[{"name": "swiggy-jd.pdf", "mimeType": "application/pdf", "buffer": b"%PDF-1.4 fake"}])
+    page.wait_for_selector("#jd-result:visible")
+    assert b"swiggy-jd.pdf" in api.jds[0] and "swiggy-jd.pdf" in page.text_content("#jd-file-name")
+    page.close()
+
+
+def test_jd_problems_are_explained_and_start_waits_for_a_jd(browser, site):
+    api = FakeAPI()
+    api.jd_reply = (400, "That's too short to be a job description. Paste the whole thing.")
+    page = open_page(browser, site, api)
+    page.click('#source button[data-source="jd"]')
+    page.click("#start")
+    page.wait_for_selector("#error:visible")
+    assert "job description" in page.text_content("#error") and api.starts == []
+    page.fill("#jd-text", "data analyst")
+    page.click("#jd-read")
+    page.wait_for_function("document.querySelector('#error p').textContent.includes('too short')")
+    page.close()
+
+
+def test_the_roles_section_offers_the_jd_option_too(browser, site):
+    page = open_page(browser, site, FakeAPI())
+    page.click("[data-pick-jd]")
+    page.wait_for_selector("#jd-panel:visible")
     page.close()

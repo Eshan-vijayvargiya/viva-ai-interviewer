@@ -100,7 +100,7 @@ async function health(tries = 0) {
 }
 
 // ================= setup =================
-const opts = { role: null, level: "fresher", lang: "en", length: "full", mode: "voice" };
+const opts = { role: null, level: "fresher", lang: "en", length: "full", mode: "voice", source: "role", jd: null };
 function choose(group, key, value) {
   document.querySelectorAll(`#${group} .choice`).forEach(b => b.classList.toggle("is-on", b.dataset[key] === value));
   opts[key] = value;
@@ -109,6 +109,56 @@ function choose(group, key, value) {
   const b = e.target.closest(".choice"); if (b) choose(g, g, b.dataset[g]);
 }));
 $("#roles").addEventListener("click", e => { const b = e.target.closest(".choice"); if (b) choose("roles", "role", b.dataset.role); });
+
+// ---------- practise for a job description instead of a standard role ----------
+function setSource(src) {
+  choose("source", "source", src);
+  $("#role-field").hidden = src === "jd";
+  $("#jd-panel").hidden = src !== "jd";
+}
+$("#source").addEventListener("click", e => { const b = e.target.closest(".choice"); if (b) setSource(b.dataset.source); });
+document.querySelector("[data-pick-jd]").addEventListener("click", () => {
+  setSource("jd");
+  $("#room").scrollIntoView({ behavior: reduce ? "auto" : "smooth" });
+});
+const jdTitle = a => a.company ? `${a.title} at ${a.company}` : a.title;
+async function readJD(form) {
+  hideError();
+  const btn = $("#jd-read"), label = btn.querySelector("span");
+  btn.disabled = true; label.textContent = "Reading…";
+  try {
+    const a = await call("/api/jd", form);
+    opts.jd = a;
+    choose("level", "level", a.level);
+    if ($(`#roles [data-role="${a.role}"]`)) choose("roles", "role", a.role); else opts.role = a.role;
+    const roleName = $(`#roles [data-role="${a.role}"] b`)?.textContent || a.role;
+    $("#jd-result").innerHTML = `<h4>Viva read it as</h4><h3>${esc(jdTitle(a))}</h3>` +
+      (a.summary ? `<p>${esc(a.summary)}</p>` : "") +
+      (a.skills.length ? `<div class="chips">${a.skills.map(s => `<span>${esc(s)}</span>`).join("")}</div>` : "") +
+      `<p class="muted">Viva wrote ${a.questions.length} questions from it. Each interview uses some of them, plus an opener and a ` +
+      `question about how you work, scored like a ${esc(roleName)} interview.</p>`;
+    $("#jd-result").hidden = false;
+  } catch (e) {
+    opts.jd = null; $("#jd-result").hidden = true;
+    showError(e.message);
+  } finally {
+    btn.disabled = false; label.textContent = "Read the job description";
+  }
+}
+$("#jd-file").addEventListener("change", () => {
+  const f = $("#jd-file").files[0];
+  if (!f) return;
+  $("#jd-file-name").textContent = f.name;
+  const form = new FormData(); form.append("file", f, f.name);
+  readJD(form);
+  $("#jd-file").value = "";
+});
+$("#jd-read").addEventListener("click", () => {
+  const text = $("#jd-text").value.trim();
+  if (!text) return showError("Paste the job description first, or upload it as a file.");
+  const form = new FormData(); form.append("text", text);
+  readJD(form);
+});
 document.querySelectorAll("[data-pick]").forEach(b => b.addEventListener("click", () => {
   if ($(`#roles [data-role="${b.dataset.pick}"]`)) choose("roles", "role", b.dataset.pick);
   $("#room").scrollIntoView({ behavior: reduce ? "auto" : "smooth" });
@@ -153,11 +203,16 @@ function typing(on) {
 
 async function start() {
   hideError();
+  const jd = opts.source === "jd" ? opts.jd : null;
+  if (opts.source === "jd" && !jd) return showError("Upload or paste a job description first, then press Read the job description.");
   if (!opts.role) return showError("Pick a role first.");
   $("#start").disabled = true;
   try {
-    const s = await call("/api/start", { role: opts.role, level: opts.level, lang: opts.lang, length: opts.length });
-    S = { ...opts, plan: s.plan, turns: [], current: null, texts: {}, results: {}, pending: {} };
+    const body = { role: jd ? jd.role : opts.role, level: opts.level, lang: opts.lang, length: opts.length };
+    if (jd) Object.assign(body, { custom: jd.questions, title: jdTitle(jd) });
+    const s = await call("/api/start", body);
+    S = { ...opts, role: body.role, custom: jd ? jd.questions : undefined, title: jd ? jdTitle(jd) : "",
+          plan: s.plan, turns: [], current: null, texts: {}, results: {}, pending: {} };
     S.texts[s.qid] = s.text || s.say;
     $("#thread").innerHTML = "";
     $("#live").classList.toggle("typing", S.mode === "type");
@@ -195,7 +250,7 @@ async function nextTurn(prev) {
   stage("thinking", "Thinking…");
   hideError();
   try {
-    const next = await call("/api/turn", { role: S.role, level: S.level, lang: S.lang, plan: S.plan,
+    const next = await call("/api/turn", { role: S.role, level: S.level, lang: S.lang, plan: S.plan, custom: S.custom,
       turns: S.turns.map(({ metrics, ...t }) => t) });
     if (S !== me) return;
     if (next.kind !== "followup") scoreLater(prev.qid);
@@ -220,7 +275,8 @@ function scoreLater(qid) {
   S.pending[qid] = (async () => {
     for (let i = 0; i < 3; i++) {
       try {
-        me.results[qid] = { result: await call("/api/score", { role: me.role, level: me.level, lang: me.lang, qid, answer }), metrics };
+        me.results[qid] = { result: await call("/api/score", { role: me.role, level: me.level, lang: me.lang, qid, answer,
+          custom: me.custom }), metrics };
         return;
       } catch { await sleep(i ? 9000 : 4000); }        // usually "busy": the free plan's per-minute limit
     }
@@ -238,9 +294,10 @@ async function finish() {
   const items = S.plan.filter(q => S.results[q]).map(q => ({ qid: q, ...S.results[q] }));
   if (!items.length) { reset(); return showError("There were no answers to score yet. Start again when you're ready."); }
   try {
-    const rep = await call("/api/report", { role: S.role, level: S.level, lang: S.lang,
+    const rep = await call("/api/report", { role: S.role, level: S.level, lang: S.lang, custom: S.custom,
       items: items.map(i => ({ qid: i.qid, result: i.result, metrics: i.metrics || {} })) });
-    $("#report").innerHTML = reportHTML(rep, items.map(i => ({ question: S.texts[i.qid] || "", result: i.result })));
+    $("#report").innerHTML = (S.title ? `<p class="report-for">Interview for ${esc(S.title)}</p>` : "") +
+      reportHTML(rep, items.map(i => ({ question: S.texts[i.qid] || "", result: i.result })));
     room.dataset.state = "report";
     room.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
   } catch (e) {

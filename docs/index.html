@@ -8,9 +8,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=2">
+<link rel="stylesheet" href="styles.css?v=3">
 <script src="config.js?v=1"></script>
-<script type="module" src="app.js?v=1"></script>
+<script type="module" src="app.js?v=2"></script>
 </head>
 <body>
 
@@ -56,7 +56,21 @@
   <div class="console glass tilt reveal" data-tilt="3">
     <!-- setup -->
     <form id="setup" class="setup" onsubmit="return false">
-      <fieldset><legend>Role</legend><div id="roles" class="roles"></div></fieldset>
+      <fieldset><legend>Practise for</legend><div id="source" class="seg source">
+        <button type="button" class="choice is-on" data-source="role">A standard role</button>
+        <button type="button" class="choice" data-source="jd">My job description</button></div></fieldset>
+      <fieldset id="role-field"><legend>Role</legend><div id="roles" class="roles"></div></fieldset>
+      <div id="jd-panel" class="jd-panel" hidden>
+        <label class="drop" for="jd-file">
+          <input id="jd-file" type="file" accept=".pdf,.docx,.txt">
+          <b>Upload the job description</b><small>PDF, Word (.docx) or text file</small><span id="jd-file-name"></span>
+        </label>
+        <div class="jd-paste">
+          <textarea id="jd-text" rows="6" placeholder="Or paste the job description here"></textarea>
+          <button id="jd-read" type="button" class="btn glass-btn"><span>Read the job description</span></button>
+        </div>
+        <div id="jd-result" class="jd-result" hidden></div>
+      </div>
       <div class="setup-row">
         <fieldset><legend>Experience</legend><div id="level" class="seg">
           <button type="button" class="choice is-on" data-level="fresher">Fresher</button>
@@ -151,12 +165,14 @@
   <div class="roles-inner">
     <h2 id="roles-title" class="reveal">Four roles, real questions</h2>
     <p class="lede reveal">Each interview mixes an opener, technical questions, a question about how you work, and a scenario.
-      Every question is written in English and Hindi.</p>
+      Every question is written in English and Hindi. Applying somewhere specific? Upload the job description and Viva writes
+      the questions from it.</p>
     <div class="role-cards">
       <article class="role-card glass tilt reveal" data-tilt="7"><h3>Data Analyst</h3><p>SQL joins and window functions, messy data, dashboards, and why sales fell last month.</p><button type="button" class="btn glass-btn small" data-pick="data_analyst"><span>Practise this role</span></button></article>
       <article class="role-card glass tilt reveal" data-tilt="7"><h3>Data Scientist</h3><p>Overfitting, misleading accuracy, leakage, and building a churn model end to end.</p><button type="button" class="btn glass-btn small" data-pick="data_scientist"><span>Practise this role</span></button></article>
       <article class="role-card glass tilt reveal" data-tilt="7"><h3>AI / ML Engineer</h3><p>RAG versus fine-tuning, hallucinations, agents with tools, and a slow voice assistant.</p><button type="button" class="btn glass-btn small" data-pick="ai_engineer"><span>Practise this role</span></button></article>
       <article class="role-card glass tilt reveal" data-tilt="7"><h3>Business / MIS Analyst</h3><p>KPIs, reconciling reports in Excel, MIS for management, and costs that rose 20%.</p><button type="button" class="btn glass-btn small" data-pick="business_analyst"><span>Practise this role</span></button></article>
+      <article class="role-card jd-card glass tilt reveal" data-tilt="7"><h3>Your own job description</h3><p>Upload or paste a job post. Viva works out the role and writes questions from its skills and responsibilities.</p><button type="button" class="btn gold small" data-pick-jd><span>Practise for a job description</span></button></article>
     </div>
   </div>
 </section>

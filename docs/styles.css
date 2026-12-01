@@ -176,6 +176,31 @@ textarea:focus { box-shadow: inset 0 0 0 1.5px var(--gold), 0 0 0 4px rgba(207, 
   background: #fff5f2; box-shadow: inset 0 0 0 1px rgba(162, 59, 59, .25); color: #7d2a2a; font-weight: 600; }
 .error[hidden] { display: none; }
 
+/* ---------- job description ---------- */
+.source { margin-bottom: 22px; }
+.jd-panel { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 16px; margin-bottom: 26px; }
+.jd-panel[hidden], #role-field[hidden], .jd-result[hidden] { display: none; }
+.drop { position: relative; display: grid; align-content: center; justify-items: center; gap: 6px; text-align: center; padding: 22px;
+  border-radius: 20px; cursor: pointer; background: rgba(255, 255, 255, .7); border: 1.5px dashed rgba(184, 137, 44, .6);
+  transition: background .25s, border-color .25s, transform .25s var(--ease); }
+.drop:hover { background: #fffaf0; border-color: var(--gold-2); transform: translateY(-2px); }
+.drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.drop b { font: 400 24px/1.1 var(--serif); }
+.drop small, #jd-file-name { font-size: 13px; color: var(--muted); }
+#jd-file-name { font-weight: 700; color: var(--bronze); }
+.jd-paste { display: grid; gap: 10px; justify-items: start; }
+.jd-paste textarea { width: 100%; }
+.jd-result { grid-column: 1 / -1; padding: 20px 22px; border-radius: 20px; background: linear-gradient(150deg, #fffaf0, #f9eed0);
+  box-shadow: inset 0 0 0 1px rgba(207, 164, 73, .4); display: grid; gap: 8px; }
+.jd-result h4 { margin: 0; font: 700 13.5px/1.3 var(--sans); color: var(--bronze); }
+.jd-result h3 { font-size: 34px; }
+.jd-result p { color: var(--ink-2); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips span { font-size: 13px; font-weight: 600; padding: 6px 11px; border-radius: 999px; background: #fff; box-shadow: inset 0 0 0 1px rgba(207, 164, 73, .45); }
+.jd-card { background: linear-gradient(150deg, rgba(255, 250, 235, .92), rgba(249, 236, 200, .7)); }
+.report-for { font-weight: 700; color: var(--bronze); margin-bottom: 14px; }
+@media (max-width: 720px) { .jd-panel { grid-template-columns: 1fr; } }
+
 /* ---------- report ---------- */
 .report-top { display: flex; gap: 30px; align-items: center; flex-wrap: wrap; margin-bottom: 26px; }
 .ring { --p: 0; width: 170px; aspect-ratio: 1; border-radius: 50%; display: grid; place-content: center; text-align: center;
