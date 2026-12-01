@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Viva: practise your interview out loud</title>
+<meta name="description" content="A voice AI mock interviewer for data and AI roles. It asks real questions, listens, asks follow-ups and scores what you said and how you said it.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css?v=1">
+<script src="config.js?v=1"></script>
+<script type="module" src="app.js?v=1"></script>
+</head>
+<body>
+
+<header class="topbar glass">
+  <a class="brand" href="#top"><span class="brand-dot" aria-hidden="true"></span>Viva</a>
+  <nav aria-label="Sections"><a href="#room">Interview</a><a href="#how">How it works</a><a href="#roles-info">Roles</a></nav>
+  <span id="status" class="status" role="status">Checking the interviewer</span>
+</header>
+
+<!-- 1. Hero: a sunlit, empty interview room in layers -->
+<section id="top" class="hero" aria-labelledby="hero-title">
+  <div class="layer photo" data-depth="0.3" aria-hidden="true">
+    <img src="https://images.unsplash.com/photo-1449247709967-d4461a6a6103?auto=format&fit=crop&w=2200&q=75" alt="" fetchpriority="high">
+  </div>
+  <div class="hero-wash" aria-hidden="true"></div>
+  <div class="hero-inner layer" data-depth="0.1">
+    <h1 id="hero-title">Practise the interview out&nbsp;loud.</h1>
+    <p class="lede">Viva asks real questions for data and AI roles, listens to your spoken answers, asks a follow-up when you're vague,
+      and scores both what you said and how you said it.</p>
+    <div class="cta"><a class="btn gold" href="#room"><span>Start a practice interview</span></a>
+      <a class="btn glass-btn" href="#how"><span>How it scores you</span></a></div>
+  </div>
+  <div class="orb-wrap layer" data-depth="-0.2" aria-hidden="true"><div class="orb hero-orb"><i></i></div></div>
+  <div class="float q-card glass tilt layer" data-tilt="12" data-depth="-0.35" aria-hidden="true">
+    <small>Viva asks</small><p>Tell me about a time you disagreed with a teammate. How did you handle it?</p>
+  </div>
+  <div class="float t-card glass tilt layer" data-tilt="12" data-depth="-0.15" aria-hidden="true">
+    <small>You said</small><p><mark>Um,</mark> we disagreed on the churn metric, so I pulled the data and, <mark>uh,</mark> we agreed in a day.</p>
+  </div>
+  <div class="float s-card glass tilt layer" data-tilt="12" data-depth="-0.5" aria-hidden="true">
+    <b>4 / 5</b><span>Structure</span><b>142</b><span>words a minute</span>
+  </div>
+</section>
+
+<!-- 2. The interview room -->
+<section id="room" class="room" data-state="setup" aria-labelledby="room-title">
+  <div class="room-bg" aria-hidden="true"><img data-band="0.18" src="https://images.unsplash.com/photo-1503423571797-2d2bb372094a?auto=format&fit=crop&w=2000&q=70" alt="" loading="lazy"></div>
+  <div class="room-head reveal">
+    <h2 id="room-title">The interview room</h2>
+    <p>Pick a role and start. Viva speaks each question; you answer out loud, or type if you prefer.</p>
+  </div>
+
+  <div class="console glass tilt reveal" data-tilt="3">
+    <!-- setup -->
+    <form id="setup" class="setup" onsubmit="return false">
+      <fieldset><legend>Role</legend><div id="roles" class="roles"></div></fieldset>
+      <div class="setup-row">
+        <fieldset><legend>Experience</legend><div id="level" class="seg">
+          <button type="button" class="choice is-on" data-level="fresher">Fresher</button>
+          <button type="button" class="choice" data-level="experienced">1–3 years</button></div></fieldset>
+        <fieldset><legend>Language</legend><div id="lang" class="seg">
+          <button type="button" class="choice is-on" data-lang="en">English</button>
+          <button type="button" class="choice" data-lang="hi" lang="hi">हिंदी</button></div></fieldset>
+        <fieldset><legend>Length</legend><div id="length" class="seg">
+          <button type="button" class="choice" data-length="quick">Quick, 3 questions</button>
+          <button type="button" class="choice is-on" data-length="full">Full, 5 questions</button></div></fieldset>
+        <fieldset><legend>Answer by</legend><div id="mode" class="seg">
+          <button type="button" class="choice is-on" data-mode="voice">Speaking</button>
+          <button type="button" class="choice" data-mode="type">Typing</button></div></fieldset>
+      </div>
+      <div class="setup-go">
+        <button id="start" type="button" class="btn gold big"><span>Start the interview</span></button>
+        <p class="hint">Viva will ask to use your microphone. Headphones help, so it doesn't hear itself. Recordings are never stored.</p>
+      </div>
+    </form>
+
+    <!-- live -->
+    <div id="live" class="live">
+      <div class="stage">
+        <div id="orb" class="orb live-orb tilt" data-tilt="18" data-state="idle"><i></i></div>
+        <p id="stage-text" class="stage-text" aria-live="polite">Ready</p>
+        <div class="controls">
+          <button id="done" type="button" class="btn gold"><span>Done answering</span></button>
+          <button id="repeat" type="button" class="btn glass-btn small"><span>Repeat question</span></button>
+          <button id="mute" type="button" class="btn glass-btn small" aria-pressed="false"><span>Mute voice</span></button>
+          <button id="end" type="button" class="btn glass-btn small"><span>End interview</span></button>
+        </div>
+      </div>
+      <div class="captions">
+        <ol id="progress" class="progress" aria-label="Interview progress"></ol>
+        <p id="question" class="question" aria-live="polite"></p>
+        <div id="thread" class="thread" aria-label="Transcript"></div>
+        <div class="typed-row">
+          <textarea id="typed" rows="3" placeholder="Type your answer…" disabled></textarea>
+          <button id="send" type="button" class="btn gold" disabled><span>Send answer</span></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- report -->
+    <div id="report-wrap" class="report-wrap">
+      <div id="report" class="report"></div>
+      <div class="report-actions">
+        <button id="download" type="button" class="btn gold"><span>Download report (PDF)</span></button>
+        <button id="again" type="button" class="btn glass-btn"><span>Practise again</span></button>
+      </div>
+    </div>
+
+    <div id="error" class="error" role="alert" hidden><p></p><button id="retry" type="button" class="btn glass-btn small"><span>Try again</span></button></div>
+  </div>
+</section>
+
+<!-- 3. How it works: the photo follows the step in view -->
+<section id="how" class="how" aria-labelledby="how-title">
+  <div class="how-sticky">
+    <figure class="how-photo tilt" data-tilt="4">
+      <img class="active" data-step="0" src="https://images.unsplash.com/photo-1745848413041-3eeb106db501?auto=format&fit=crop&w=1200&q=72" alt="A microphone against a warm gold wall" loading="lazy">
+      <img data-step="1" src="https://images.unsplash.com/photo-1573497620053-ea5300f94f21?auto=format&fit=crop&w=1200&q=72" alt="Two people talking across a table in a bright office" loading="lazy">
+      <img data-step="2" src="https://images.unsplash.com/photo-1621348016212-535c972093db?auto=format&fit=crop&w=1200&q=72" alt="A notebook, pen and glasses on a desk" loading="lazy">
+    </figure>
+  </div>
+  <div class="how-steps">
+    <h2 id="how-title">How Viva judges an answer</h2>
+    <article class="step glass tilt reveal" data-step="0" data-tilt="5">
+      <span class="num">1</span>
+      <h3>It listens properly</h3>
+      <p>Your answer is recorded in the browser and stops on its own after a few seconds of silence. Whisper turns it into text, and is
+        prompted to keep the “um”s and “uh”s that most transcribers quietly delete, because they matter in an interview.</p>
+    </article>
+    <article class="step glass tilt reveal" data-step="1" data-tilt="5">
+      <span class="num">2</span>
+      <h3>It asks the follow-up</h3>
+      <p>Like a real interviewer, Viva digs in when an answer is vague or skips something important, quoting what you actually said.
+        Very short answers always get a nudge to go deeper.</p>
+    </article>
+    <article class="step glass tilt reveal" data-step="2" data-tilt="5">
+      <span class="num">3</span>
+      <h3>It scores against a rubric</h3>
+      <p>Each question carries the points a strong answer covers. You're scored on relevance, depth, structure and clarity,
+        and separately on delivery: your pace, filler words and long pauses, measured from the audio's timing.</p>
+    </article>
+  </div>
+</section>
+
+<!-- 4. Roles -->
+<section id="roles-info" class="roles-info" aria-labelledby="roles-title">
+  <div class="roles-bg" aria-hidden="true"><img data-band="0.2" src="https://images.unsplash.com/photo-1682184805271-11671b7ecf4c?auto=format&fit=crop&w=2000&q=70" alt="" loading="lazy"></div>
+  <div class="roles-inner">
+    <h2 id="roles-title" class="reveal">Four roles, real questions</h2>
+    <p class="lede reveal">Each interview mixes an opener, technical questions, a question about how you work, and a scenario.
+      Every question is written in English and Hindi.</p>
+    <div class="role-cards">
+      <article class="role-card glass tilt reveal" data-tilt="7"><h3>Data Analyst</h3><p>SQL joins and window functions, messy data, dashboards, and why sales fell last month.</p><button type="button" class="btn glass-btn small" data-pick="data_analyst"><span>Practise this role</span></button></article>
+      <article class="role-card glass tilt reveal" data-tilt="7"><h3>Data Scientist</h3><p>Overfitting, misleading accuracy, leakage, and building a churn model end to end.</p><button type="button" class="btn glass-btn small" data-pick="data_scientist"><span>Practise this role</span></button></article>
+      <article class="role-card glass tilt reveal" data-tilt="7"><h3>AI / ML Engineer</h3><p>RAG versus fine-tuning, hallucinations, agents with tools, and a slow voice assistant.</p><button type="button" class="btn glass-btn small" data-pick="ai_engineer"><span>Practise this role</span></button></article>
+      <article class="role-card glass tilt reveal" data-tilt="7"><h3>Business / MIS Analyst</h3><p>KPIs, reconciling reports in Excel, MIS for management, and costs that rose 20%.</p><button type="button" class="btn glass-btn small" data-pick="business_analyst"><span>Practise this role</span></button></article>
+    </div>
+  </div>
+</section>
+
+<!-- 5. Gold band -->
+<section class="band" aria-labelledby="band-title">
+  <div class="band-bg layer-band" aria-hidden="true"><img data-band="0.25" src="https://images.unsplash.com/photo-1760784213113-e53f4b4c96c6?auto=format&fit=crop&w=2000&q=70" alt="" loading="lazy"></div>
+  <div class="band-card glass tilt reveal" data-tilt="5">
+    <h2 id="band-title">Make your next interview the second one.</h2>
+    <a class="btn gold big" href="#room"><span>Start practising</span></a>
+  </div>
+</section>
+
+<footer class="foot glass">
+  <p>Viva is a portfolio project by Eshan Vijayvargiya. Speech-to-text by Whisper and reasoning by open models, both on Groq.
+    Recordings are sent for transcription and never stored.</p>
+  <p>Built with FastAPI and plain JavaScript.</p>
+</footer>
+</body>
+</html>
